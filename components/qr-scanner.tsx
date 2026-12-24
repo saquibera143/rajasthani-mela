@@ -20,7 +20,9 @@ export default function QrScanner({ onScan }: QrScannerProps) {
     time: 0,
   });
   const onScanRef = useRef(onScan);
-  const handlingRef = useRef(false);
+  const scanQueueRef = useRef<string[]>([]);
+  const pendingScansRef = useRef(new Set<string>());
+  const processingQueueRef = useRef(false);
   onScanRef.current = onScan;
 
   const stopScanner = useCallback(async () => {
@@ -59,17 +61,32 @@ export default function QrScanner({ onScan }: QrScannerProps) {
         (decodedText: string) => {
           const now = Date.now();
           if (
-            handlingRef.current ||
-            decodedText === lastScanRef.current.text &&
-            now - lastScanRef.current.time < 1800
+            pendingScansRef.current.has(decodedText) ||
+            decodedText === lastScanRef.current.text && now - lastScanRef.current.time < 1800
           ) {
             return;
           }
           lastScanRef.current = { text: decodedText, time: now };
-          handlingRef.current = true;
-          Promise.resolve(onScanRef.current(decodedText)).finally(() => {
-            window.setTimeout(() => { handlingRef.current = false; }, 200);
-          });
+          scanQueueRef.current.push(decodedText);
+          pendingScansRef.current.add(decodedText);
+          if (processingQueueRef.current) return;
+
+          processingQueueRef.current = true;
+          void (async () => {
+            try {
+              while (scanQueueRef.current.length > 0) {
+                const nextScan = scanQueueRef.current.shift()!;
+                try {
+                  await onScanRef.current(nextScan);
+                } finally {
+                  pendingScansRef.current.delete(nextScan);
+                  lastScanRef.current = { text: nextScan, time: Date.now() };
+                }
+              }
+            } finally {
+              processingQueueRef.current = false;
+            }
+          })();
         },
         () => {
           // ignore per-frame errors

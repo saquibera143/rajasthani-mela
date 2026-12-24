@@ -29,6 +29,7 @@ interface StatsData {
 
 const DAYS = [1, 2, 3, 4, 5, 6, 7, 8];
 const EVENT_DATES = ["2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31"];
+const USB_RESULT_DISPLAY_MS = 2500;
 
 function normalizeTicketId(scannedText: string) {
   let regNum = scannedText.trim();
@@ -57,6 +58,7 @@ export default function Home() {
   });
   const [usbCheckingIn, setUsbCheckingIn] = useState(false);
   const usbInputRef = useRef<HTMLInputElement>(null);
+  const manualInputRef = useRef<HTMLInputElement>(null);
   const usbQueueRef = useRef<string[]>([]);
   const usbProcessingRef = useRef(false);
   const usbPendingIdsRef = useRef(new Set<string>());
@@ -69,6 +71,7 @@ export default function Home() {
     status: "idle",
   });
   const [manualCheckingIn, setManualCheckingIn] = useState(false);
+  const manualSubmittingRef = useRef(false);
   const [stats, setStats] = useState<StatsData | null>(null);
   const [statsLoading, setStatsLoading] = useState(false);
   const [dayCounts, setDayCounts] = useState<Record<number, number>>({});
@@ -212,32 +215,54 @@ export default function Home() {
   );
 
   useEffect(() => {
-    if (scannerMode !== "usb") return;
-    usbInputRef.current?.focus();
-  }, [scannerMode]);
+    if (scannerMode !== "usb" || usbScanResult.status === "idle" || usbScanResult.status === "loading") return;
+    const timeout = window.setTimeout(() => {
+      setUsbScanResult({ status: "idle" });
+      if (usbInputRef.current) usbInputRef.current.value = "";
+      window.requestAnimationFrame(() => usbInputRef.current?.focus());
+    }, USB_RESULT_DISPLAY_MS);
+    return () => window.clearTimeout(timeout);
+  }, [scannerMode, usbScanResult]);
+
+  useEffect(() => {
+    if (scannerMode === "usb") usbInputRef.current?.focus();
+  }, [scannerMode, usbScanResult.status]);
 
   const handleManualSubmit = useCallback(
     async (e: React.FormEvent) => {
       e.preventDefault();
-      if (!manualRegNum.trim()) return;
+      if (!manualRegNum.trim() || manualSubmittingRef.current) return;
 
+      manualSubmittingRef.current = true;
       setManualResult({ status: "loading" });
       setManualCheckingIn(true);
 
-      const result = await processCheckIn(manualRegNum.trim());
-      setManualResult(result);
-      setManualCheckingIn(false);
-
-      if (result.status === "checked_in") {
-        setManualRegNum("");
-        recordSuccessfulCheckIn(result);
+      try {
+        const result = await processCheckIn(manualRegNum.trim());
+        setManualResult(result);
+        if (result.status === "checked_in") {
+          setManualRegNum("");
+          recordSuccessfulCheckIn(result);
+        }
+      } finally {
+        manualSubmittingRef.current = false;
+        setManualCheckingIn(false);
       }
     },
     [manualRegNum, processCheckIn, recordSuccessfulCheckIn],
   );
 
   const dismissScanResult = () => setScanResult({ status: "idle" });
-  const dismissManualResult = () => setManualResult({ status: "idle" });
+  const dismissUsbScanResult = () => {
+    setUsbScanResult({ status: "idle" });
+    if (usbInputRef.current) usbInputRef.current.value = "";
+    window.requestAnimationFrame(() => usbInputRef.current?.focus());
+  };
+  const dismissManualResult = () => {
+    setManualResult({ status: "idle" });
+    setManualRegNum("");
+    window.requestAnimationFrame(() => manualInputRef.current?.focus());
+  };
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100 dark:from-slate-950 dark:to-slate-900">
@@ -365,8 +390,8 @@ export default function Home() {
                 {usbScanResult.status !== "idle" && (
                   <ScanResult
                     result={usbScanResult}
-                    onConfirm={() => setUsbScanResult({ status: "idle" })}
-                    onDismiss={() => setUsbScanResult({ status: "idle" })}
+                    onConfirm={dismissUsbScanResult}
+                    onDismiss={dismissUsbScanResult}
                     isCheckingIn={usbCheckingIn}
                   />
                 )}
@@ -388,6 +413,7 @@ export default function Home() {
                       <div className="relative flex-1">
                         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                         <Input
+                          ref={manualInputRef}
                           type="text"
                           placeholder="e.g. BI2Q4U"
                           value={manualRegNum}

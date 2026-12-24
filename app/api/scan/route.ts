@@ -92,15 +92,18 @@ export async function POST(req: NextRequest) {
       : `${record.name} checked in successfully for ${eventDate}.`;
 
     try {
-      const result = await checkins.updateOne(
+      const existing = await checkins.findOneAndUpdate(
         { scanKey },
         { $setOnInsert: { ...guest, scanKey, eventId: EVENT_ID, eventDate, day, location, checkin_time: checkinTime } },
-        { upsert: true },
+        {
+          upsert: true,
+          returnDocument: "before",
+          projection: { _id: 0, checkin_time: 1 },
+        },
       );
-      if (result.upsertedCount === 1) {
+      if (!existing) {
         return response("checked_in", successMessage, guest, { time: checkinTime, eventDate, day, location });
       }
-      const existing = await checkins.findOne({ scanKey }, { projection: { _id: 0, checkin_time: 1 } });
       return response("already_checked_in", duplicateMessage, guest, { time: existing?.checkin_time ?? null, eventDate, day, location });
     } catch (error) {
       if ((error as { code?: number })?.code === 11000) {
