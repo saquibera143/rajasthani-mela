@@ -292,6 +292,9 @@ export default function BadgeDashboard() {
   const [ticketError, setTicketError] = useState("");
   const [ticketResult, setTicketResult] = useState("");
   const [ticketId, setTicketId] = useState("");
+  const [reportDate, setReportDate] = useState("");
+  const [reportLoading, setReportLoading] = useState(false);
+  const [reportFeedback, setReportFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -327,6 +330,7 @@ export default function BadgeDashboard() {
             data.error || "Could not reconcile the ticket roster.",
           );
         setTicketSummary(data);
+        if (!reportDate && data.eventDates?.[0]) setReportDate(data.eventDates[0]);
       })
       .catch((cause: unknown) =>
         setError(
@@ -581,6 +585,47 @@ export default function BadgeDashboard() {
     }
   }
 
+  async function downloadDailyScanningReport() {
+    if (!reportDate) return;
+    setReportLoading(true);
+    setReportFeedback(null);
+    try {
+      const endpoint = `/api/reports/daily-scanning?date=${encodeURIComponent(reportDate)}`;
+      const countResponse = await fetch(endpoint, {
+        method: "HEAD",
+        cache: "no-store",
+      });
+      if (!countResponse.ok) {
+        throw new Error(
+          countResponse.headers.get("X-Report-Error") ||
+            "Could not verify the report.",
+        );
+      }
+      const databaseCount = countResponse.headers.get("X-Database-Record-Count");
+      const [year, month, day] = reportDate.split("-");
+      const link = document.createElement("a");
+      link.href = endpoint;
+      link.download = `daily-scanning-report-${day}-${month}-${year}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setReportFeedback({
+        type: "success",
+        message: `Download started${databaseCount !== null ? ` (${databaseCount} database records)` : ""}.`,
+      });
+    } catch (cause) {
+      setReportFeedback({
+        type: "error",
+        message:
+          cause instanceof Error
+            ? cause.message
+            : "Could not download the report.",
+      });
+    } finally {
+      setReportLoading(false);
+    }
+  }
+
   return (
     <section className="space-y-6" aria-labelledby="badge-dashboard-title">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -593,6 +638,57 @@ export default function BadgeDashboard() {
             artwork.
           </p>
         </div>
+      </div>
+
+      <div className="flex flex-wrap items-end gap-3 rounded-2xl border bg-card p-4">
+        <div className="space-y-1">
+          <label htmlFor="daily-report-date" className="text-sm font-semibold">
+            Report event date
+          </label>
+          <select
+            id="daily-report-date"
+            value={reportDate}
+            onChange={(event) => setReportDate(event.target.value)}
+            className="block h-10 min-w-44 rounded-md border border-input bg-background px-3"
+          >
+            {ticketSummary?.eventDates.map((date) => (
+              <option key={date} value={date}>
+                {new Date(`${date}T12:00:00`).toLocaleDateString("en-IN", {
+                  day: "2-digit",
+                  month: "short",
+                  year: "numeric",
+                })}
+              </option>
+            ))}
+          </select>
+        </div>
+        <Button
+          type="button"
+          onClick={() => void downloadDailyScanningReport()}
+          disabled={reportLoading || !reportDate}
+          className="gap-2"
+        >
+          {reportLoading ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Download className="h-4 w-4" />
+          )}
+          {reportLoading
+            ? "Preparing report..."
+            : "Download Daily Scanning Report (CSV)"}
+        </Button>
+        {reportFeedback && (
+          <p
+            className={`self-center text-sm ${
+              reportFeedback.type === "success"
+                ? "text-green-700"
+                : "text-red-700"
+            }`}
+            role={reportFeedback.type === "error" ? "alert" : "status"}
+          >
+            {reportFeedback.message}
+          </p>
+        )}
       </div>
 
       {loading && (

@@ -72,7 +72,6 @@ export default function Home() {
   const [stats, setStats] = useState<StatsData | null>(null);
   const [statsLoading, setStatsLoading] = useState(false);
   const [dayCounts, setDayCounts] = useState<Record<number, number>>({});
-
   const fetchStats = useCallback(async () => {
     setStatsLoading(true);
     try {
