@@ -18,6 +18,7 @@ const NAME_MAX_SIZE = 22;
 const NAME_WIDTH_INSET = 24;
 
 const qrOnlyBatches = [
+  ['Choki Dhani guest valid for any one day 7.30 (1).pdf', 'CDEEXTRA', 1, 1020, 4, 'guest-extra-any-one-day-7.30'],
   ['Choki Dhani guest valid for any one day 7.30 (1).pdf', 'CDE', 1, 500, 4, 'guest-any-one-day-7.30-batch-1'],
   ['Choki Dhani guest valid for any one day 9.45 (1).pdf', 'CDE', 501, 1000, 4, 'guest-any-one-day-9.45-batch-1'],
   ['Choki Dhani guest valid for any one day 7.30 (2).pdf', 'CDE', 1001, 1150, 4, 'guest-any-one-day-7.30-batch-2'],

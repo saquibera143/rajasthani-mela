@@ -31,6 +31,20 @@ export async function findTicketRecord(regNumKey: string) {
   return record ?? undefined;
 }
 
+export async function getExtraChokiTicketRecords() {
+  const tickets = await collection();
+  const records = await tickets
+    .find(
+      { category: "choki_dhani", regNumKey: /^CDEEXTRA\d{4}$/ },
+      { projection: { _id: 0, regNumKey: 0, qrValue: 0, sourceWorkbook: 0, seedRunId: 0 } },
+    )
+    .toArray();
+  return records.filter((record) => {
+    const number = Number(record.regNumKey ?? String(record.regNum).slice("CDEEXTRA".length));
+    return Number.isInteger(number) && number >= 1 && number <= 1020;
+  });
+}
+
 export async function seedTicketRecords(records: TicketRecord[]) {
   if (!records.length) throw new Error("The Excel source did not contain any ticket records.");
   const tickets = await collection();

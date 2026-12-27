@@ -88,6 +88,7 @@ const namedSecondBatch = [
 ] as const;
 
 export const CHOKI_PRINT_ASSIGNMENTS: readonly ChokiPrintAssignment[] = [
+  assignment("CDEEXTRA", 1, 1020, "qr_only", "Choki Dhani guest valid for any one day 7.30 (1).pdf", { panel: guest730Panel, mealSitting: "7.30; any one day" }),
   assignment("CDE", 1, 500, "qr_only", ANY_DAY_730, { panel: guest730Panel, mealSitting: "7.30; any one day" }),
   assignment("CDE", 501, 1000, "qr_only", ANY_DAY_945, { panel: guest945Panel, mealSitting: "9.45; any one day" }),
   assignment("CDE", 1001, 1150, "qr_only", "Choki Dhani guest valid for any one day 7.30 (2).pdf", { panel: guest730Panel, mealSitting: "7.30; any one day" }),
@@ -163,5 +164,6 @@ export function hasCompleteChokiPrintMapping(records: TicketRecord[]) {
     if (matches.length !== 1 || matches[0].assignment.printFormat !== record.printFormat) return false;
     counts[matches[0].index] += 1;
   }
-  return unassignedCount === 879 && counts.every((count) => count > 0);
+  return unassignedCount === 879 &&
+    counts.every((count, index) => count > 0 || CHOKI_PRINT_ASSIGNMENTS[index].idPrefix === "CDEEXTRA");
 }

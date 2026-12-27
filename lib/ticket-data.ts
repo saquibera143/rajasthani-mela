@@ -1,7 +1,7 @@
 import { getBadgeRoster, worksheetRows } from "@/lib/badge-data";
 import { EVENT_DATES } from "@/lib/event-config";
 import { getTicketTemplates } from "@/lib/ticket-templates";
-import { findTicketRecord } from "@/lib/ticket-store";
+import { findTicketRecord, getExtraChokiTicketRecords } from "@/lib/ticket-store";
 import { loadMemberAnyOneDayRecords } from "@/lib/member-any-one-day";
 
 export type TicketCategory =
@@ -30,7 +30,7 @@ export interface TicketRecord {
 
 const WORKBOOK = "data pool.xlsx";
 const SUMMARY_WORKBOOK = "Summary with Data Pool 29-11-2026.xlsx";
-const CHOKI_QR_ONLY_IDS = [/^CDE\d+$/i, /^CDCF-\d+$/i, /^CDCH-\d+$/i];
+const CHOKI_QR_ONLY_IDS = [/^CDE\d+$/i, /^CDEEXTRA\d{4}$/i, /^CDCF-\d+$/i, /^CDCH-\d+$/i];
 const CHOKI_NAME_QR_IDS = [/^SGARG\d+$/i, /^MGR\d+$/i, /^KK\d+$/i, /^RK\d+$/i, /^PRJ\d+$/i, /^KKS\d+$/i, /^MKA\d+$/i, /^PB\d+$/i, /^SD\d+$/i, /^IKD\d+$/i, /^MJ\d+$/i, /^MB\d+$/i, /^BB\d+$/i, /^KS\d+$/i];
 const HEADER_ROW = (rows: Map<string, string>[]) => rows.findIndex((row) =>
   row.get("B")?.trim().toLowerCase() === "name" &&
@@ -282,6 +282,7 @@ export async function getTicketTotals() {
     counter_sale: 0, member_complimentary: 0, member_generic: 0, member_any_one_day_entry: 0, parking: 0, vendor: 0, family: 0,
   };
   for (const record of Array.from((await getIndex()).values())) totals[record.category] += 1;
+  totals.choki_dhani += (await getExtraChokiTicketRecords()).length;
   return totals;
 }
 
@@ -292,6 +293,7 @@ export async function getChokiPrintFormatTotals() {
     if (!record.printFormat) throw new Error(`No Choki print format is configured for ${record.regNum}.`);
     totals[record.printFormat] += 1;
   }
+  totals.qr_only += (await getExtraChokiTicketRecords()).filter((record) => record.printFormat === "qr_only").length;
   return totals;
 }
 

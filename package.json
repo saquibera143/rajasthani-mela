@@ -11,6 +11,9 @@
     "seed:tickets": "node --env-file=.env --experimental-strip-types --loader ./scripts/ts-path-loader.mjs ./scripts/seed-tickets.ts",
     "backfill:tickets": "node --env-file=.env --experimental-strip-types --loader ./scripts/ts-path-loader.mjs ./scripts/backfill-missing-tickets.ts",
     "verify:tickets": "node --env-file=.env --experimental-strip-types --loader ./scripts/ts-path-loader.mjs ./scripts/verify-ticket-seed.ts",
+    "generate:choki-extra": "node ./scripts/generate-choki-extra.cjs",
+    "import:choki-extra": "node --env-file=.env ./scripts/import-choki-extra.cjs",
+    "verify:choki-extra": "node --env-file=.env ./scripts/verify-choki-extra.cjs",
     "migrate:checkins": "node --env-file=.env --experimental-strip-types --loader ./scripts/ts-path-loader.mjs ./scripts/rename-checkin-collection.ts"
   },
   "dependencies": {
