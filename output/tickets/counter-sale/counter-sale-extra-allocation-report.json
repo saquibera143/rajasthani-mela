@@ -1,0 +1,54 @@
+{
+  "requested": 4600,
+  "imported": 4600,
+  "alreadyExisting": 0,
+  "failed": 0,
+  "duplicateCount": 0,
+  "sourceWorkbookOverlaps": 0,
+  "verifiedInMongoDb": 4600,
+  "conflictingExistingIds": [],
+  "failedIds": [],
+  "failedWriteIds": [],
+  "qrPayloadInputs": 4600,
+  "qrOnly": true,
+  "namesPrinted": false,
+  "allocations": [
+    {
+      "date": "2026-12-29",
+      "ticketCount": 2000,
+      "firstTicketId": "CSE0001",
+      "lastTicketId": "CSE2000",
+      "artwork": "29th counter sale.pdf",
+      "artworkSha256": "ee7e68cc7292c26fb54a258fe9d7e7ed6a63ea958f65ab7d812695eb9b3ddbdb",
+      "dimensionsPt": {
+        "width": 768,
+        "height": 1151.9999440000001
+      },
+      "pages": 2000
+    },
+    {
+      "date": "2026-12-31",
+      "ticketCount": 2600,
+      "firstTicketId": "CSE2001",
+      "lastTicketId": "CSE4600",
+      "artwork": "31st counter sale entry ticket,5000pc.pdf",
+      "artworkSha256": "aab0df8ae1a4a2112cdcacca1c3a3c598a36087af8014bc03b97d99453fb2200",
+      "dimensionsPt": {
+        "width": 768,
+        "height": 1151.9999440000001
+      },
+      "pages": 2600
+    }
+  ],
+  "outputs": [
+    {
+      "file": "output\\tickets\\counter-sale\\counter-sale-29th-extra-CSE0001-CSE2000.pdf",
+      "count": 2000
+    },
+    {
+      "file": "output\\tickets\\counter-sale\\counter-sale-31st-extra-CSE2001-CSE4600.pdf",
+      "count": 2600
+    }
+  ],
+  "zip": "output\\tickets\\counter-sale\\counter-sale-extra-allocations.zip"
+}

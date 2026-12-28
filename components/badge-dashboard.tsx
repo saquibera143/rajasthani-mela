@@ -85,7 +85,7 @@ function ticketCategoryDescription(
     return `QR-only; ${summary.datedTemplateCapacity.guest.toLocaleString()} of 20,050 IDs have dated slots. The remaining 50 are printed with the ${finalDateLabel} guest design and included in that date’s Guest ZIP.`;
   }
   if (key === "counter_sale")
-    return `QR-only; dated designs cover ${summary.datedTemplateCapacity.counter_sale.toLocaleString()}, leaving 100 IDs without a dated slot.`;
+    return `QR-only; ${summary.datedTemplateCapacity.counter_sale.toLocaleString()} dated slots, including 2,000 extra 29th IDs and 2,600 extra 31st IDs. The 100 source IDs without dated slots remain unchanged.`;
   if (key === "member_complimentary")
     return "Named member tickets: 288 members × 32 IDs each (4 per member per event day), printed with name + QR. Includes VINOD KR AGARWAL (T-001-1/1 to T-001-1/32). All 9,216 named IDs have dated PDF slots.";
   if (key === "member_generic")
@@ -487,6 +487,7 @@ export default function BadgeDashboard() {
     category: PrintableTicketCategory = ticketCategory,
     day = ticketDay,
     includeUnassignedGuestOnly = false,
+    includeCounterSaleExtrasOnly = false,
   ) {
     setTicketBusy(true);
     setTicketBusyCategory(category);
@@ -503,6 +504,7 @@ export default function BadgeDashboard() {
                 category,
                 day,
                 includeUnassignedGuestOnly,
+                includeCounterSaleExtrasOnly,
               }),
             });
       if (!response.ok) {
@@ -514,7 +516,9 @@ export default function BadgeDashboard() {
       const blob = await response.blob();
       const dateLabel = ticketSummary?.eventDates[day - 1] ?? day;
       const filename =
-        category === "choki_dhani"
+        includeCounterSaleExtrasOnly
+          ? "rajasthani-mela-counter-sale-extra-allocations.zip"
+          : category === "choki_dhani"
           ? "Choki-Dhani-Tickets.zip"
           : category === "member_any_one_day_entry"
             ? "member-any-one-day-24th-31st.zip"
@@ -837,6 +841,24 @@ export default function BadgeDashboard() {
                             <Download className="h-4 w-4" />
                           )}
                           Download remaining 50 (31 Dec)
+                        </Button>
+                      )}
+                      {key === "counter_sale" && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="mt-2 w-full gap-2"
+                          disabled={ticketBusy}
+                          onClick={() =>
+                            void downloadTicketZip("counter_sale", 6, false, true)
+                          }
+                        >
+                          {ticketBusyCategory === "counter_sale" && ticketBusy ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Download className="h-4 w-4" />
+                          )}
+                          Download both extra allocations (4,600)
                         </Button>
                       )}
                     </>

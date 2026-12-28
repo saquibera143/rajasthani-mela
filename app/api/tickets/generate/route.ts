@@ -16,6 +16,7 @@ import {
   qrPanelForDay,
   type PrintableTicketKind,
 } from "@/lib/ticket-templates";
+import { getAdditionalCounterSaleTicketRecords } from "@/lib/ticket-store";
 import {
   generateFamilyPdf,
   generateParkingPdf,
@@ -46,6 +47,27 @@ type PrintableCategory =
   | "choki_dhani"
   | "vendor"
   | "family";
+
+const COUNTER_SALE_EXTRA_ALLOCATIONS = [
+  {
+    day: 6,
+    date: "2026-12-29",
+    label: "29th",
+    first: 1,
+    last: 2000,
+    artwork: "29th counter sale.pdf",
+    filename: "counter-sale-29th-CSE0001-CSE2000.pdf",
+  },
+  {
+    day: 8,
+    date: "2026-12-31",
+    label: "31st",
+    first: 2001,
+    last: 4600,
+    artwork: "31st counter sale entry ticket,5000pc.pdf",
+    filename: "counter-sale-31st-CSE2001-CSE4600.pdf",
+  },
+] as const;
 
 function zipDownload(
   zip: JSZip,
@@ -324,6 +346,80 @@ export async function POST(req: NextRequest) {
     const payload = await req.json();
     const category = payload.category as PrintableCategory;
     const includeUnassignedGuestOnly = payload.includeUnassignedGuestOnly === true;
+    if (payload.includeCounterSaleExtrasOnly === true) {
+      if (category !== "counter_sale") {
+        return NextResponse.json(
+          { error: "Extra allocations are available only for Counter Sale tickets." },
+          { status: 400 },
+        );
+      }
+      const records = await getAdditionalCounterSaleTicketRecords();
+      const expectedIds = COUNTER_SALE_EXTRA_ALLOCATIONS.flatMap(({ first, last }) =>
+        Array.from({ length: last - first + 1 }, (_, index) =>
+          `CSE${String(first + index).padStart(4, "0")}`,
+        ),
+      );
+      const expectedIdSet = new Set(expectedIds);
+      if (
+        records.length !== expectedIds.length ||
+        new Set(records.map((record) => record.regNum.toUpperCase())).size !== expectedIds.length ||
+        records.some((record) => !expectedIdSet.has(record.regNum.toUpperCase()))
+      ) {
+        return NextResponse.json(
+          { error: "Counter Sale extra allocations are incomplete or contain unexpected IDs." },
+          { status: 409 },
+        );
+      }
+      const templates = await getTicketTemplates();
+      const zip = new JSZip();
+      const files: Array<{ file: string; count: number; artwork: string }> = [];
+      for (const allocation of COUNTER_SALE_EXTRA_ALLOCATIONS) {
+        const group = records
+          .filter((record) => record.assignedDate === allocation.date)
+          .sort((a, b) => a.regNum.localeCompare(b.regNum));
+        const expectedCount = allocation.last - allocation.first + 1;
+        const template = templateFor(templates, "counter_sale", allocation.day);
+        if (
+          group.length !== expectedCount ||
+          group[0]?.regNum !== `CSE${String(allocation.first).padStart(4, "0")}` ||
+          group.at(-1)?.regNum !== `CSE${String(allocation.last).padStart(4, "0")}` ||
+          template?.file !== allocation.artwork
+        ) {
+          return NextResponse.json(
+            { error: `The ${allocation.label} Counter Sale allocation does not match its template and ID range.` },
+            { status: 409 },
+          );
+        }
+        const pdf = await generateTicketPdfFromArtwork(
+          group,
+          allocation.artwork,
+          qrPanelForDay(allocation.day),
+          { qrSize: 156, qrRasterWidth: 128 },
+        );
+        const file = `counter_sale/extra-allocations/${allocation.filename}`;
+        zip.file(file, pdf, { compression: "STORE" });
+        files.push({ file, count: group.length, artwork: allocation.artwork });
+      }
+      zip.file(
+        "counter_sale/extra-allocations/generation-report.json",
+        JSON.stringify(
+          {
+            category,
+            generated: files.reduce((sum, file) => sum + file.count, 0),
+            qrOnly: true,
+            namesPrinted: false,
+            files,
+          },
+          null,
+          2,
+        ),
+      );
+      return zipDownload(
+        zip,
+        "rajasthani-mela-counter-sale-extra-allocations.zip",
+        files.reduce((sum, file) => sum + file.count, 0),
+      );
+    }
     if (category === "member_any_one_day_entry") {
       const records = await loadMemberAnyOneDayRecords();
       const pdf = await generateTicketPdfFromArtwork(
@@ -612,7 +708,13 @@ export async function POST(req: NextRequest) {
     }
 
     const allDayRecords = await getTicketRecordsForDay(day);
-    const records = includeUnassignedGuestOnly ? [] :
+    const additionalCounterSaleRecords = category === "counter_sale"
+      ? await getAdditionalCounterSaleTicketRecords(day)
+      : [];
+    const additionalCounterSaleIds = new Set(
+      additionalCounterSaleRecords.map((record) => record.regNum.toUpperCase()),
+    );
+    const records = (includeUnassignedGuestOnly ? [] :
       category === "member"
         ? allDayRecords.filter(
             (record) =>
@@ -627,7 +729,8 @@ export async function POST(req: NextRequest) {
             ? allDayRecords.filter(
                 (record) => record.category === "member_generic",
               )
-            : allDayRecords.filter((record) => record.category === category);
+            : allDayRecords.filter((record) => record.category === category))
+      .filter((record) => !additionalCounterSaleIds.has(record.regNum.toUpperCase()));
     const groups: PrintableTicketKind[] =
       category === "member"
         ? ["member_named", "member_generic"]
@@ -658,6 +761,24 @@ export async function POST(req: NextRequest) {
       const filename = `${name}/${date}/${name}-${date}.pdf`;
       zip.file(filename, pdf, { compression: "STORE" });
       generated.push({ file: filename, count: group.length });
+    }
+
+    if (additionalCounterSaleRecords.length > 0) {
+      const template = templateFor(templates, "counter_sale", day);
+      if (!template) throw new Error(`Missing Counter Sale PDF template for ${date}.`);
+      const allocation = COUNTER_SALE_EXTRA_ALLOCATIONS.find((item) => item.day === day);
+      if (!allocation || template.file !== allocation.artwork) {
+        throw new Error(`Unexpected Counter Sale artwork for ${date}.`);
+      }
+      const filename = `counter_sale/${date}/counter-sale-extra-${allocation.label}-${additionalCounterSaleRecords[0].regNum}-${additionalCounterSaleRecords.at(-1)!.regNum}.pdf`;
+      const pdf = await generateTicketPdfFromArtwork(
+        additionalCounterSaleRecords,
+        allocation.artwork,
+        qrPanelForDay(day),
+        { qrSize: 156, qrRasterWidth: 128 },
+      );
+      zip.file(filename, pdf, { compression: "STORE" });
+      generated.push({ file: filename, count: additionalCounterSaleRecords.length });
     }
 
     const additionalGuestRecords = category === "guest" && day === 8

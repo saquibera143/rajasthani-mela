@@ -1,7 +1,11 @@
 import { getBadgeRoster, worksheetRows } from "@/lib/badge-data";
 import { EVENT_DATES } from "@/lib/event-config";
 import { getTicketTemplates } from "@/lib/ticket-templates";
-import { findTicketRecord, getExtraChokiTicketRecords } from "@/lib/ticket-store";
+import {
+  findTicketRecord,
+  getAdditionalCounterSaleTicketRecords,
+  getExtraChokiTicketRecords,
+} from "@/lib/ticket-store";
 import { loadMemberAnyOneDayRecords } from "@/lib/member-any-one-day";
 
 export type TicketCategory =
@@ -248,6 +252,17 @@ async function getIndex() {
   return ticketIndexPromise;
 }
 
+async function appendCounterSaleExtras(records: TicketRecord[], day?: number) {
+  const extras = await getAdditionalCounterSaleTicketRecords(day);
+  const ids = new Set(records.map((record) => normalizedId(record.regNum)));
+  for (const record of extras) {
+    const key = normalizedId(record.regNum);
+    if (ids.has(key)) throw new Error(`Counter Sale extra ID duplicates a source ticket: ${key}.`);
+    ids.add(key);
+  }
+  return [...records, ...extras];
+}
+
 export async function getTicketRecord(regNum: string): Promise<TicketRecord | undefined> {
   const key = normalizedId(regNum);
   const record = await findTicketRecord(key);
@@ -269,11 +284,12 @@ export async function getTicketRecord(regNum: string): Promise<TicketRecord | un
 }
 
 export async function getTicketRecords() {
-  return Array.from((await getIndex()).values());
+  return appendCounterSaleExtras(Array.from((await getIndex()).values()));
 }
 
 export async function getTicketRecordsForCategory(category: TicketCategory) {
-  return Array.from((await getIndex()).values()).filter((record) => record.category === category);
+  const records = Array.from((await getIndex()).values()).filter((record) => record.category === category);
+  return category === "counter_sale" ? appendCounterSaleExtras(records) : records;
 }
 
 export async function getTicketTotals() {
@@ -281,7 +297,8 @@ export async function getTicketTotals() {
     trustee: 0, executive: 0, reception: 0, guest: 0, choki_dhani: 0,
     counter_sale: 0, member_complimentary: 0, member_generic: 0, member_any_one_day_entry: 0, parking: 0, vendor: 0, family: 0,
   };
-  for (const record of Array.from((await getIndex()).values())) totals[record.category] += 1;
+  const records = await appendCounterSaleExtras(Array.from((await getIndex()).values()));
+  for (const record of records) totals[record.category] += 1;
   totals.choki_dhani += (await getExtraChokiTicketRecords()).length;
   return totals;
 }
@@ -300,7 +317,8 @@ export async function getChokiPrintFormatTotals() {
 export async function getTicketRecordsForDay(day: number, category?: TicketCategory) {
   const date = EVENT_DATES[day - 1];
   if (!date) throw new Error("A valid event day is required.");
-  return Array.from((await getIndex()).values()).filter((record) => record.assignedDate === date && (!category || record.category === category));
+  const records = Array.from((await getIndex()).values()).filter((record) => record.assignedDate === date && (!category || record.category === category));
+  return !category || category === "counter_sale" ? appendCounterSaleExtras(records, day) : records;
 }
 
 export async function getUnassignedTicketRecords(category?: TicketCategory) {
